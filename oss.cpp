@@ -1,24 +1,27 @@
 /*
  *  Created By: Nicklaus Bertich
- *  Date: 9/2/2026
+ *  Date: 9/22/2026
  */
 
 
 #include <iostream>
 #include <unistd.h>
 #include <sys/wait.h>
+#include <sys/shm.h>
 using namespace std;
 
 
 void help();
+int* createSharedMemory();
+int shm_id;
 
 
 int main (int argc, char* argv[]) {
-    int option, proc = 0, simul = 0, iter = 0;
+    int option, proc = 0, simul = 0, lifeTime = 0, iter = 0;
 
 
     /*
-     *  Parse the command line arguments (-h -n -s -t)
+     *  Parse the command line arguments (-h -n -s -t -i)
      */
     //Check if no arguments are provided
     if (argc == 1) {
@@ -26,7 +29,7 @@ int main (int argc, char* argv[]) {
         cout << "Running oss with default arguments..." << endl << endl;
     }
 
-    while ((option = getopt(argc, argv, "hn:s:t:")) != -1) {
+    while ((option = getopt(argc, argv, "hn:s:t:i:")) != -1) {
         switch (option) {
             case 'h':
                 help();
@@ -39,7 +42,10 @@ int main (int argc, char* argv[]) {
                 simul = atoi(optarg);
                 break;
             case 't':
-                iter = atoi(optarg);
+                lifeTime = atof(optarg);
+                break;
+            case 'i':
+                iter = atof(optarg);
                 break;
             default:
                 cout << "Use option -h for assistance" << endl;
@@ -48,17 +54,39 @@ int main (int argc, char* argv[]) {
         }
     }
 
-    //Input Validation... Catch if user argument is 1 < x > 19 and set default value(s)
-    if (proc < 1 || proc > 19) {
+
+    /*
+     *  Input Validation
+     */
+    if (proc < 1 || proc > 20) {        //No more than 20 processes can be launched. No less than 1 can be launched.
         proc = 5;
-        cout << "Default n value set to: \t" << proc << endl;
-    } if (simul < 1 || simul > 19) {
+    } if (simul < 1 || simul > 20) {    //Can't launch 20+ process concurrently. No less than 1 concurrently.
         simul = 2;
-        cout << "Default s value set to: \t" << simul << endl;
-    } if (iter < 1 || iter > 19) {
+    } if (lifeTime < 1 || lifeTime > 20) {//Each child must run for at least 1 second. Max of 20 seconds
+        lifeTime = 5;
+    } if (iter < 1) {                  //Interval has to be > 0
         iter = 3;
-        cout << "Default t value set to: \t" << iter << endl;
     }
+
+
+    /*
+     *  Print starting parameters
+     */
+    cout << "OSS starting... \tPID: " << getpid() << "\tPPID: " << getppid() << endl;
+    cout << "Called with:" << endl;
+    cout << "-n " << proc << endl;
+    cout << "-s " << simul << endl;
+    cout << "-t " << lifeTime << endl;
+    cout << "-i " << iter << endl << endl;
+
+
+    /*
+     * Get a chunk of shared memory and initialize the clock
+     */
+    int *clock = createSharedMemory();
+    int *sec = &clock[0];
+    int *nano = &clock[1];
+    *sec = *nano = 0;
 
 
     /*
@@ -73,8 +101,9 @@ int main (int argc, char* argv[]) {
         userpid = fork();
         if (userpid == 0) {
             const string arg0 = "./user";
-            const string arg1 = to_string(iter);
-            execlp(arg0.c_str(), arg0.c_str(), arg1.c_str(),(char *)0);
+            const string arg1 = to_string(lifeTime);
+            const string arg2 = to_string(5000000);
+            execlp(arg0.c_str(), arg0.c_str(), arg1.c_str(), arg2.c_str(), (char *)0);
 
             cout << stderr << "\tExec failed, terminating..." << endl;
             return 1;
@@ -118,6 +147,9 @@ int main (int argc, char* argv[]) {
     /*
      *  End of program
      */
+    shmdt(clock);
+    clock = nullptr;
+    shmctl(shm_id, IPC_RMID, nullptr);
     return 0;
 }
 
@@ -127,9 +159,38 @@ int main (int argc, char* argv[]) {
  */
 void help() {
     cout << "The acceptable options and arguments are: " << endl;
-    cout << "-h   \t -> Displays this help message" << endl;
-    cout << "-n ##\t -> Specify the total number of processes to launch" << endl;
-    cout << "-s ##\t -> Specify the number of processes that can be running simultaneously" << endl;
-    cout << "-t ##\t -> Specify how long (in seconds) each user process run for" << endl << endl;
-    cout << "EXAMPLE USE CASE: \t ./oss -n 5 -s 2 -t 3" << endl;
+    cout << "-h   \t    -> Displays this help message" << endl;
+    cout << "-n ##\t    -> Specify the total number of processes to launch" << endl;
+    cout << "-s ##\t    -> Specify the number of processes that can be running simultaneously" << endl;
+    cout << "-t ##.##    -> Specify how long (in seconds) each user process run for" << endl;
+    cout << "-i ##.##    -> Specify the minimum interval between child launches" << endl;
+    cout << "EXAMPLE USE CASE: \t ./oss -n 5 -s 2 -t 2.5 -i 0.4" << endl;
+}
+
+
+/*
+ *  Function to create a shared section of memory to be used by oss and user processes
+ */
+int* createSharedMemory() {
+    const int BUFF_SZ = sizeof(int) * 2;
+
+    int shm_key = ftok("oss.cpp", 0);
+    if (shm_key <= 0) {
+        cout << "Parent:... Error in ftok" << endl;
+        exit(1);
+    }
+
+    shm_id = shmget(shm_key, BUFF_SZ, 0700|IPC_CREAT);
+    if (shm_id <= 0) {
+        cout << "Parent:... Error in shmget" << endl;
+        exit(1);
+    }
+
+    int *clock = (int *)shmat(shm_id, 0, 0);
+    if (clock == nullptr) {
+        cout << "Parent:... Error in shmat" << endl;
+        exit(1);
+    }
+
+    return clock;
 }
