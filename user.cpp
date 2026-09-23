@@ -25,15 +25,15 @@ int main (int argc, char* argv[]) {
     }
 
 
-    int seconds = atoi(argv[1]);
-    int nanoseconds = atoi(argv[2]);
+    int seconds = stoi(argv[1]);
+    int nanoseconds = stoi(argv[2]);
 
 
     /*
      *  Print starting parameters
      */
-    cout << "User started... \tPID: " << getpid() << "\tPPID: " << getppid() << endl;
-    cout << "Called with Interval:\t" << seconds << " seconds\t" << nanoseconds << " nanoseconds" << endl << endl;
+    cout << "User started... \tPID: " << getpid() << "\tPPID: " << getppid() << endl <<
+        "Called with Interval:\t" << seconds << " seconds\t" << nanoseconds << " nanoseconds" << endl << endl;
 
 
     /*

@@ -14,9 +14,23 @@ using namespace std;
 void help();
 int* createSharedMemory();
 int shm_id;
-void incrementClock(int&, int&);
+double incrementClock(int&, int&);
 bool checkIfUserHasTerminated(int&);
-void launchUser(double);
+void launchUser(double, int, int);
+void fillPCB(pid_t, int, int, int, int);
+void printPCB();
+
+
+struct PCB {
+    bool occupied;
+    pid_t pid;
+    int startSeconds;
+    int startNano;
+    int endingTimeSecond;
+    int endingTimeNano;
+};
+
+struct PCB processTable[10];
 
 
 int main(int argc, char* argv[]) {
@@ -74,7 +88,7 @@ int main(int argc, char* argv[]) {
         //Each child must run for at least 1 second. Max of 20 seconds
         lifeTime = 3;
     }
-    if (iter > 1 || iter <= 0) {
+    if (iter <= 0) {
         //Interval has to be positive and smaller than 1 second
         iter = 0.2;
     }
@@ -103,21 +117,29 @@ int main(int argc, char* argv[]) {
     /*
      *  Initially launch the limit number of processes
      */
-    int count = 0;      //Current number of processes running
-    int total = 0;      //Total number of processes that have launched
-    int nextLaunch = iter * 1e9; //The number of nanoseconds Sys clock should be before a new process is launched
+    int count = 0; //Current number of processes running
+    int total = 0; //Total number of processes that have launched
 
+    //Launch the first user and fill PCB
+    launchUser(lifeTime, *sec, *nano);
+    count++;
+    total++;
+
+    //Determine the next launch time
+    double currentTime = 0;
+    double nextLaunchTime = iter;
+
+    //Continue launching until simul is reached abiding by the specified interval period
     while (count < simul) {
-        incrementClock(*sec, *nano);
+        currentTime = incrementClock(*sec, *nano);
 
-        //Check to determine if the necessary interval time has passed
-        if (*nano > nextLaunch) {
-            launchUser(lifeTime);
+        if (currentTime >= nextLaunchTime) {
+            launchUser(lifeTime, *sec, *nano);
             count++;
             total++;
 
-            //Update the nextLaunch value
-            nextLaunch = iter * 1e9 + *nano;
+            //Update next launch window
+            nextLaunchTime = currentTime + iter;
         }
     }
 
@@ -125,28 +147,40 @@ int main(int argc, char* argv[]) {
     /*
      *  Continue to loop until until theres no more users to launch and all children have expired
      */
+    double printProcessTable = currentTime + 0.5;
     while (total < proc || count > 0) {
-        incrementClock(*sec, *nano);
+        currentTime = incrementClock(*sec, *nano);
+
 
         //Output process table every half second of simulated time
+        if (currentTime >= printProcessTable) {
+            cout << "OSS PID: " << getpid() << "\t" << endl;
+            printf("SysClockSecs: %d\t", *sec);
+            printf("SysClockNano: %03d,%03d,%03d\n", *nano / 1000000, *nano / 1000 % 1000, *nano % 1000);
+            printPCB();
+
+            //Update next time interval
+            printProcessTable = currentTime + 0.5;
+        }
+
 
         bool flag = checkIfUserHasTerminated(count);
-
         if (flag) {
-            //Update PCB of terminated child
-        } else
-            continue;
+            if (total < proc && currentTime >= nextLaunchTime) {
+                launchUser(lifeTime, *sec, *nano);
+                count++;
+                total++;
 
-        //Check to determine if the necessary interval time has passed
-        if (*nano > nextLaunch) {
-            launchUser(lifeTime);
-            count++;
-            total++;
-
-            //Update the nextLaunch value
-            nextLaunch = iter * 1e9 + *nano;
+                //Update next launch window
+                nextLaunchTime = currentTime + iter;
+            }
         }
     }
+
+
+    /*
+     *  Print the final summary
+     */
     cout << "OSS PID: " << getpid() << " Terminating" << endl;
     cout << total << " user(s) were launched and terminated" << endl;
     cout << "User(s) ran for a combined total time of " << endl;
@@ -159,6 +193,47 @@ int main(int argc, char* argv[]) {
     clock = nullptr;
     shmctl(shm_id, IPC_RMID, nullptr);
     return 0;
+}
+
+
+/*
+ *  Function to print the entirety of the process table
+ */
+void printPCB() {
+    cout << "Process Table: " << endl;
+    cout << "Entry \t Occupied \t PID \t StartS \t StartN \t EndingTimeS \t EndingTimeN" << endl;
+    for (int i = 0; i < 10; i++) {
+        if (processTable[i].occupied) {
+            cout << i << "\t";
+            cout << processTable[i].occupied << "\t";
+            cout << processTable[i].pid << "\t";
+            cout << processTable[i].startSeconds << "\t";
+            cout << processTable[i].startNano << "\t";
+            cout << processTable[i].endingTimeSecond << "\t";
+            cout << processTable[i].endingTimeNano << "\t";
+            cout << endl;
+        }
+    }
+    cout << endl;
+}
+
+
+/*
+ *  Function to fill the Process Control Block table
+ */
+void fillPCB(pid_t ID, int startS, int startN, int endS, int endN) {
+    //Find the first available PCB slot
+    int index = 0;
+    while (processTable[index].occupied == true)
+        index++;
+
+    //Put information into first available PCB slot
+    processTable[index].occupied = true;
+    processTable[index].pid = ID;
+    processTable[index].startSeconds = startS;
+    processTable[index].startNano = startN;
+    processTable[index].endingTimeSecond = endS;
+    processTable[index].endingTimeNano = endN;
 }
 
 
@@ -208,14 +283,16 @@ int* createSharedMemory() {
  *  Function to increment the clock
  *  Adjust the incrementation value in this function
  */
-void incrementClock(int& seconds, int& nanoseconds) {
+double incrementClock(int& seconds, int& nanoseconds) {
     //Change incrementation value here!!
-    nanoseconds += 1000000;
+    nanoseconds += 10000000;
 
     if (nanoseconds >= 1000000000) {
         nanoseconds -= 1000000000;
         seconds++;
     }
+
+    return seconds + nanoseconds / 1e9;
 }
 
 
@@ -223,10 +300,17 @@ void incrementClock(int& seconds, int& nanoseconds) {
  *  Function to check when a user process has terminated
  */
 bool checkIfUserHasTerminated(int& count) {
-    int status;
+    int status, index = 0;
 
     int pid = waitpid(-1, &status, WNOHANG);
     if (pid > 0) {
+        //Find the index of the PID entry in the process table
+        while (processTable[index].pid != pid)
+            index++;
+
+        //Update the process table for the found PID entry
+        processTable[index].occupied = false;
+
         count--;
         return true;
     }
@@ -238,16 +322,19 @@ bool checkIfUserHasTerminated(int& count) {
 /*
  *  Function to launch a user process
  */
-void launchUser(double lifeTime) {
+void launchUser(double lifeTime, int seconds, int nanoseconds) {
+    int endNano = 5000000;
+
     //Fork the oss process into a new user process
     pid_t userpid = fork();
     if (userpid == 0) {
         const string arg0 = "./user";
         const string arg1 = to_string(lifeTime);
-        const string arg2 = to_string(5000000);
+        const string arg2 = to_string(endNano);
         execlp(arg0.c_str(), arg0.c_str(), arg1.c_str(), arg2.c_str(), (char*)0);
 
         cout << stderr << "\tExec failed, terminating..." << endl;
         exit(1);
     }
+    fillPCB(userpid, seconds, nanoseconds, lifeTime, endNano);
 }
