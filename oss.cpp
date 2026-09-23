@@ -14,10 +14,14 @@ using namespace std;
 void help();
 int* createSharedMemory();
 int shm_id;
+void incrementClock(int&, int&);
+bool checkIfUserHasTerminated(int&);
+void launchUser(double);
 
 
-int main (int argc, char* argv[]) {
-    int option, proc = 0, simul = 0, lifeTime = 0, iter = 0;
+int main(int argc, char* argv[]) {
+    int option, proc = 0, simul = 0;
+    double lifeTime = 0.0, iter = 0.0;
 
 
     /*
@@ -31,26 +35,26 @@ int main (int argc, char* argv[]) {
 
     while ((option = getopt(argc, argv, "hn:s:t:i:")) != -1) {
         switch (option) {
-            case 'h':
-                help();
-                return 0;
-                break;
-            case 'n':
-                proc = atoi(optarg);
-                break;
-            case 's':
-                simul = atoi(optarg);
-                break;
-            case 't':
-                lifeTime = atof(optarg);
-                break;
-            case 'i':
-                iter = atof(optarg);
-                break;
-            default:
-                cout << "Use option -h for assistance" << endl;
-                return 1;
-                break;
+        case 'h':
+            help();
+
+            break;
+        case 'n':
+            proc = stoi(optarg);
+            break;
+        case 's':
+            simul = stoi(optarg);
+            break;
+        case 't':
+            lifeTime = stof(optarg);
+            break;
+        case 'i':
+            iter = stod(optarg);
+            break;
+        default:
+            cout << "Use option -h for assistance" << endl;
+            return 1;
+            break;
         }
     }
 
@@ -58,14 +62,21 @@ int main (int argc, char* argv[]) {
     /*
      *  Input Validation
      */
-    if (proc < 1 || proc > 20) {        //No more than 20 processes can be launched. No less than 1 can be launched.
-        proc = 5;
-    } if (simul < 1 || simul > 20) {    //Can't launch 20+ process concurrently. No less than 1 concurrently.
-        simul = 2;
-    } if (lifeTime < 1 || lifeTime > 20) {//Each child must run for at least 1 second. Max of 20 seconds
-        lifeTime = 5;
-    } if (iter < 1) {                  //Interval has to be > 0
-        iter = 3;
+    if (proc < 1 || proc > 20) {
+        //No more than 20 processes can be launched. No less than 1 can be launched.
+        proc = 1;
+    }
+    if (simul < 1 || simul > 20) {
+        //Can't launch 20+ process concurrently. No less than 1 concurrently.
+        simul = 1;
+    }
+    if (lifeTime < 1 || lifeTime > 20) {
+        //Each child must run for at least 1 second. Max of 20 seconds
+        lifeTime = 3;
+    }
+    if (iter > 1 || iter <= 0) {
+        //Interval has to be positive and smaller than 1 second
+        iter = 0.2;
     }
 
 
@@ -83,65 +94,62 @@ int main (int argc, char* argv[]) {
     /*
      * Get a chunk of shared memory and initialize the clock
      */
-    int *clock = createSharedMemory();
-    int *sec = &clock[0];
-    int *nano = &clock[1];
+    int* clock = createSharedMemory();
+    int* sec = &clock[0];
+    int* nano = &clock[1];
     *sec = *nano = 0;
 
 
     /*
      *  Initially launch the limit number of processes
      */
-    int count = 0;  //Current number of processes running
-    int total = 0;  //Total number of processes that have launched
-    pid_t userpid;  //Hold the user process id after the fork call
+    int count = 0;      //Current number of processes running
+    int total = 0;      //Total number of processes that have launched
+    int nextLaunch = iter * 1e9; //The number of nanoseconds Sys clock should be before a new process is launched
 
     while (count < simul) {
-        //Fork the oss process into a new user process
-        userpid = fork();
-        if (userpid == 0) {
-            const string arg0 = "./user";
-            const string arg1 = to_string(lifeTime);
-            const string arg2 = to_string(5000000);
-            execlp(arg0.c_str(), arg0.c_str(), arg1.c_str(), arg2.c_str(), (char *)0);
+        incrementClock(*sec, *nano);
 
-            cout << stderr << "\tExec failed, terminating..." << endl;
-            return 1;
+        //Check to determine if the necessary interval time has passed
+        if (*nano > nextLaunch) {
+            launchUser(lifeTime);
+            count++;
+            total++;
+
+            //Update the nextLaunch value
+            nextLaunch = iter * 1e9 + *nano;
         }
-
-        cout << "oss has launched a new user process" << endl;
-        count++;
-        total++;
     }
 
 
     /*
-     *  Continue to launch processes as the old ones expire
+     *  Continue to loop until until theres no more users to launch and all children have expired
      */
-    while (total < proc) {
-        wait(0);
-        //Fork the oss process into a new user process
-        userpid = fork();
-        if (userpid == 0) {
-            const string arg0 = "./user";
-            const string arg1 = to_string(iter);
-            execlp(arg0.c_str(), arg0.c_str(), arg1.c_str(),(char *)0);
+    while (total < proc || count > 0) {
+        incrementClock(*sec, *nano);
 
-            cout << stderr << "\tExec failed, terminating..." << endl;
-            return 1;
+        //Output process table every half second of simulated time
+
+        bool flag = checkIfUserHasTerminated(count);
+
+        if (flag) {
+            //Update PCB of terminated child
+        } else
+            continue;
+
+        //Check to determine if the necessary interval time has passed
+        if (*nano > nextLaunch) {
+            launchUser(lifeTime);
+            count++;
+            total++;
+
+            //Update the nextLaunch value
+            nextLaunch = iter * 1e9 + *nano;
         }
-
-        cout << "oss has launched a new user process" << endl;
-        total++;
     }
-
-
-    /*
-     *  Wait until all user processes are finished running and output the summary
-     */
-    for (int i = 0; i < simul; i++)
-        wait(0);
-    printf("\nThe operating system dispatched a total of %d processes\n", total);
+    cout << "OSS PID: " << getpid() << " Terminating" << endl;
+    cout << total << " user(s) were launched and terminated" << endl;
+    cout << "User(s) ran for a combined total time of " << endl;
 
 
     /*
@@ -180,17 +188,66 @@ int* createSharedMemory() {
         exit(1);
     }
 
-    shm_id = shmget(shm_key, BUFF_SZ, 0700|IPC_CREAT);
+    shm_id = shmget(shm_key, BUFF_SZ, 0700 | IPC_CREAT);
     if (shm_id <= 0) {
         cout << "Parent:... Error in shmget" << endl;
         exit(1);
     }
 
-    int *clock = (int *)shmat(shm_id, 0, 0);
+    int* clock = (int*)shmat(shm_id, 0, 0);
     if (clock == nullptr) {
         cout << "Parent:... Error in shmat" << endl;
         exit(1);
     }
 
     return clock;
+}
+
+
+/*
+ *  Function to increment the clock
+ *  Adjust the incrementation value in this function
+ */
+void incrementClock(int& seconds, int& nanoseconds) {
+    //Change incrementation value here!!
+    nanoseconds += 1000000;
+
+    if (nanoseconds >= 1000000000) {
+        nanoseconds -= 1000000000;
+        seconds++;
+    }
+}
+
+
+/*
+ *  Function to check when a user process has terminated
+ */
+bool checkIfUserHasTerminated(int& count) {
+    int status;
+
+    int pid = waitpid(-1, &status, WNOHANG);
+    if (pid > 0) {
+        count--;
+        return true;
+    }
+
+    return false;
+}
+
+
+/*
+ *  Function to launch a user process
+ */
+void launchUser(double lifeTime) {
+    //Fork the oss process into a new user process
+    pid_t userpid = fork();
+    if (userpid == 0) {
+        const string arg0 = "./user";
+        const string arg1 = to_string(lifeTime);
+        const string arg2 = to_string(5000000);
+        execlp(arg0.c_str(), arg0.c_str(), arg1.c_str(), arg2.c_str(), (char*)0);
+
+        cout << stderr << "\tExec failed, terminating..." << endl;
+        exit(1);
+    }
 }

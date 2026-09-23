@@ -7,13 +7,17 @@
 #include <iostream>
 #include <unistd.h>
 #include <sys/shm.h>
+#include <cstdio>
 using namespace std;
 
 
 int* attachSharedMemory();
+void displayClock(int, int, int, int);
 
 
 int main (int argc, char* argv[]) {
+    int elapsedSeconds = 0;
+
     //Immediately return if not called with 3 arguments
     if (argc != 3) {
         cout << "User process must be called using 3 arguments" << endl;
@@ -28,7 +32,7 @@ int main (int argc, char* argv[]) {
     /*
      *  Print starting parameters
      */
-    cout << "User starting... \tPID: " << getpid() << "\tPPID: " << getppid() << endl;
+    cout << "User started... \tPID: " << getpid() << "\tPPID: " << getppid() << endl;
     cout << "Called with Interval:\t" << seconds << " seconds\t" << nanoseconds << " nanoseconds" << endl << endl;
 
 
@@ -45,30 +49,37 @@ int main (int argc, char* argv[]) {
      */
     int terminationSecs = *sec + seconds;
     int terminationNano = *nano + nanoseconds;
+    if (terminationNano >= 1000000000) {
+        terminationNano = 0;
+        terminationSecs++;
+    }
     cout << "User... \tPID: " << getpid() << "\tPPID: " << getppid() << endl;
-    cout << "SysClockSecs: " << *sec << "\tSysClockNano: " << *nano << endl;
-    cout << "TermTimeSecs: " << terminationSecs << "\tTermTimeNano: " << terminationNano << endl;
+    displayClock(*sec, *nano, terminationSecs, terminationNano);
     cout << "--Just Starting" << endl << endl;
 
 
     /*
      *  Loop to check if termination time has elapsed on system clock
      */
-    while (*sec <= terminationSecs && *nano <= terminationNano) {
+    int previousTic = *sec;
+    do {
+        if (*sec > previousTic) {
+            previousTic = *sec;
+            elapsedSeconds++;
+        }
+
         cout << "User... \tPID: " << getpid() << "\tPPID: " << getppid() << endl;
-        cout << "SysClockSecs: " << *sec << "\tSysClockNano: " << *nano << endl;
-        cout << "TermTimeSecs: " << terminationSecs << "\tTermTimeNano: " << terminationNano << endl;
-        cout << "--" << terminationSecs - *sec << "seconds have passed since starting" << endl << endl;
-    }
+        displayClock(*sec, *nano, terminationSecs, terminationNano);
+        cout << "--" << elapsedSeconds << " seconds have passed since starting" << endl << endl;
+    } while (terminationSecs >= *sec);
 
 
     /*
      *  Print out the last message after the allotted time has elapsed
      */
     cout << "User... \tPID: " << getpid() << "\tPPID: " << getppid() << endl;
-    cout << "SysClockSecs: " << *sec << "\tSysClockNano: " << *nano << endl;
-    cout << "TermTimeSecs: " << terminationSecs << "\tTermTimeNano: " << terminationNano << endl;
-    cout << "Terminating" << endl << endl;
+    displayClock(*sec, *nano, terminationSecs, terminationNano);
+    cout << "--Terminating" << endl << endl;
 
 
     //End of the user process
@@ -77,6 +88,20 @@ int main (int argc, char* argv[]) {
 }
 
 
+/*
+ *  Function to display clock information
+ */
+void displayClock(int sec, int nano, int terms, int termn) {
+    printf ("SysClockSecs: %d\t", sec);
+    printf("SysClockNano: %03d,%03d,%03d\n", nano / 1000000, nano / 1000 % 1000, nano % 1000);
+    printf ("TermTimeSecs: %d\t", terms);
+    printf("TermTimeNano: %03d,%03d,%03d\n", termn / 1000000, nano / 1000 % 1000, nano % 1000);
+}
+
+
+/*
+ *  A function to attach a user process to the oss created shared memory
+ */
 int* attachSharedMemory() {
     const int BUFF_SZ = sizeof(int) * 2;
 
