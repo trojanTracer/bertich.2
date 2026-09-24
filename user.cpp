@@ -4,6 +4,9 @@
  */
 
 
+/*
+ *  Header Files
+ */
 #include <iostream>
 #include <unistd.h>
 #include <sys/shm.h>
@@ -11,8 +14,11 @@
 using namespace std;
 
 
+/*
+ *  Function Prototypes
+ */
 int* attachSharedMemory();
-static char buffer[256];
+static char buffer[512];
 int len;
 
 
@@ -56,6 +62,7 @@ int main(int argc, char* argv[]) {
         terminationSecs++;
     }
     double terminationTime = terminationSecs + terminationNano / 1e9;
+
     len = snprintf(buffer, sizeof(buffer),
                    "User...\tPID: %d\tPPID: %d\n"
                    "SysClockSecs: %d\t SysClockNano: %03d,%03d,%03d\n"
@@ -69,13 +76,14 @@ int main(int argc, char* argv[]) {
     /*
      *  Loop to check if termination time has elapsed on system clock
      */
-    int elapsedSeconds = 0, previousSecond = *sec;
+    int elapsedSeconds = 0;
+    double previousTime = *sec + *nano / 1e9;
     double currentTime = *sec + *nano / 1e9;
 
      while (currentTime < terminationTime) {
          currentTime = *sec + *nano / 1e9;
-        if (*sec > previousSecond) {
-            previousSecond = *sec;
+        if (*sec + *nano / 1e9 - previousTime >= 1) {
+            previousTime = *sec + *nano / 1e9;
             elapsedSeconds++;
 
             len = snprintf(buffer, sizeof(buffer),

@@ -4,14 +4,21 @@
  */
 
 
+/*
+ *  Header Files
+ */
 #include <iostream>
 #include <unistd.h>
 #include <sys/wait.h>
 #include <sys/shm.h>
 #include <csignal>
+#include <sched.h>
 using namespace std;
 
 
+/*
+ *  Function Prototypes
+ */
 void help();
 int* createSharedMemory();
 double incrementClock(int&, int&);
@@ -22,6 +29,9 @@ void printPCB();
 void handler(int);
 
 
+/*
+ *  Define the Process Control Table
+ */
 struct PCB {
     bool occupied;
     pid_t pid;
@@ -31,14 +41,20 @@ struct PCB {
     int endingTimeNano;
 };
 
+
+/*
+ *  Global Variables
+ */
 PCB processTable[20];
 int shm_id = -1;
-int len;
-static char buffer[2048];
-int* Clock = nullptr;
+int len; //Used along with the buffer
+static char buffer[512]; //The buffer used to write into =
+int* CLOCK = nullptr;
+int totalRunTimeSeconds, totalRunTimeNano;
 
 
 int main(int argc, char* argv[]) {
+    //Used to hold and parse the command line arguments
     int option, proc = 0, simul = 0;
     double lifeTime = 0.0, iter = 0.0;
 
@@ -48,7 +64,7 @@ int main(int argc, char* argv[]) {
      */
     signal(SIGALRM, handler);
     signal(SIGINT, handler);
-    alarm(5);
+    alarm(60);
 
 
     /*
@@ -64,7 +80,6 @@ int main(int argc, char* argv[]) {
         switch (option) {
         case 'h':
             help();
-
             break;
         case 'n':
             proc = stoi(optarg);
@@ -73,7 +88,7 @@ int main(int argc, char* argv[]) {
             simul = stoi(optarg);
             break;
         case 't':
-            lifeTime = stof(optarg);
+            lifeTime = stod(optarg);
             break;
         case 'i':
             iter = stod(optarg);
@@ -90,19 +105,19 @@ int main(int argc, char* argv[]) {
      *  Input Validation
      */
     if (proc < 1 || proc > 20) {
-        //No more than 20 processes can be launched. No less than 1 can be launched.
+        //Must be ran with a minimum of 1 process. Must not be ran with more than 20 processes.
         proc = 1;
     }
     if (simul < 1 || simul > 20) {
-        //Can't launch 20+ process concurrently. No less than 1 concurrently.
+        //Must be ran with at least 1 process simultaneously. Must not be ran with more than 20 simultaneously.
         simul = 1;
     }
     if (lifeTime < 1 || lifeTime > 20) {
-        //Each child must run for at least 1 second. Max of 20 seconds
+        //Each child must run for at least 1 second. No child can run for more than 20 seconds.
         lifeTime = 3;
     }
-    if (iter <= 0) {
-        //Interval has to be positive and smaller than 1 second
+    if (iter <= 0 || iter > 10) {
+        //Interval has to be positive. Must not be more than 10 seconds
         iter = 0.2;
     }
 
@@ -121,9 +136,9 @@ int main(int argc, char* argv[]) {
     /*
      * Get a chunk of shared memory and initialize the clock
      */
-    Clock = createSharedMemory();
-    int* sec = &Clock[0];
-    int* nano = &Clock[1];
+    CLOCK = createSharedMemory();
+    int* sec = &CLOCK[0];
+    int* nano = &CLOCK[1];
     *sec = *nano = 0;
 
 
@@ -160,10 +175,11 @@ int main(int argc, char* argv[]) {
     /*
      *  Continue to loop until until theres no more users to launch and all children have expired
      */
+    //Calculate next time to print process table
     double printProcessTable = currentTime + 0.5;
+
     while (total < proc || count > 0) {
         currentTime = incrementClock(*sec, *nano);
-
 
         //Output process table every half second of simulated time
         if (currentTime >= printProcessTable) {
@@ -177,7 +193,6 @@ int main(int argc, char* argv[]) {
             //Update next time interval
             printProcessTable = currentTime + 0.5;
         }
-
 
         checkIfUserHasTerminated(count);
         if (count < simul && total < proc && currentTime >= nextLaunchTime) {
@@ -204,14 +219,14 @@ int main(int argc, char* argv[]) {
 
     cout << "OSS PID: " << getpid() << " Terminating" << endl;
     cout << total << " user(s) were launched and terminated" << endl;
-    cout << "User(s) ran for a combined total time of " << endl;
+    cout << "User(s) ran for a combined total time of " << total * lifeTime << " seconds" << endl;
 
 
     /*
      *  End of program
      */
-    shmdt(Clock);
-    Clock = nullptr;
+    shmdt(CLOCK);
+    CLOCK = nullptr;
     shmctl(shm_id, IPC_RMID, nullptr);
     return 0;
 }
@@ -222,15 +237,14 @@ int main(int argc, char* argv[]) {
  */
 void printPCB() {
     len += snprintf(buffer + len, sizeof(buffer) - len,
-                    "----Process Table----\n"
-                    "Entry\tOccupied\tPID\tStartS\tStartN\t\tEndingTimeS\tEndingTimeN\n");
+                "-----Process Table-----\n%-8s %-10s %-8s %-8s %-12s %-14s %-12s\n",
+                "Entry", "Occupied", "PID", "StartS", "StartN","EndingTimeS", "EndingTimeN");
     for (int i = 0; i < 20; i++) {
         if (processTable[i].occupied) {
             len += snprintf(buffer + len, sizeof(buffer) - len,
-                            "%d\t%d\t\t%d\t%d\t%.9d\t%d\t\t%d\n",
-                            i, processTable[i].occupied, processTable[i].pid, processTable[i].startSeconds,
-                            processTable[i].startNano, processTable[i].endingTimeSecond,
-                            processTable[i].endingTimeNano);
+                "%-8d %-10d %-8d %-8d %09d    %-14d %09d\n",
+                i, processTable[i].occupied, processTable[i].pid, processTable[i].startSeconds,
+                processTable[i].startNano, processTable[i].endingTimeSecond, processTable[i].endingTimeNano);
         }
     }
     len += snprintf(buffer + len, sizeof(buffer) - len, "\n");
@@ -252,8 +266,14 @@ void fillPCB(pid_t ID, int startS, int startN, int endS, int endN) {
     processTable[index].pid = ID;
     processTable[index].startSeconds = startS;
     processTable[index].startNano = startN;
+
     processTable[index].endingTimeSecond = endS + startS;
     processTable[index].endingTimeNano = endN + startN;
+
+    if (processTable[index].endingTimeNano >= 1e9) {
+        processTable[index].endingTimeNano -= 1e9;
+        processTable[index].endingTimeSecond++;
+    }
 }
 
 
@@ -305,7 +325,7 @@ int* createSharedMemory() {
  */
 double incrementClock(int& seconds, int& nanoseconds) {
     //Change incrementation value here!!
-    nanoseconds += 10000000;
+    nanoseconds += 10000;
 
     //Normalize clock when nanoseconds reaches/exceeds 1,000,000,000
     if (nanoseconds >= 1e9) {
@@ -329,7 +349,7 @@ void checkIfUserHasTerminated(int& count) {
         while (processTable[index].pid != pid)
             index++;
 
-        //Update the process table for the found PID entry
+        //Clear/free the PCB slot
         processTable[index].occupied = false;
         processTable[index].pid = 0;
         processTable[index].startSeconds = 0;
@@ -346,23 +366,25 @@ void checkIfUserHasTerminated(int& count) {
  *  Function to launch a user process
  */
 void launchUser(double lifeTime, int seconds, int nanoseconds) {
-    int endNano = 5000000;
     int lifeSeconds = static_cast<int>(lifeTime);
     int lifeNanoseconds = static_cast<int>((lifeTime - lifeSeconds) * 1e9);
 
     //Fork the oss process into a new user process
-    incrementClock(seconds, nanoseconds);
     pid_t userpid = fork();
+
     if (userpid == 0) {
         const string arg0 = "./user";
         const string arg1 = to_string(lifeSeconds);
         const string arg2 = to_string(lifeNanoseconds);
+
         execlp(arg0.c_str(), arg0.c_str(), arg1.c_str(), arg2.c_str(), (char*)0);
 
         cout << stderr << "\tExec failed, terminating..." << endl;
         exit(1);
-    }
-    fillPCB(userpid, seconds, nanoseconds, lifeTime, endNano);
+    } else
+        sched_yield();
+
+    fillPCB(userpid, seconds, nanoseconds, lifeSeconds, lifeNanoseconds);
 }
 
 
@@ -370,16 +392,16 @@ void launchUser(double lifeTime, int seconds, int nanoseconds) {
  *  Function to kill all user processes in the process table and free up shared memory
  */
 void handler(int sig) {
-    write(STDOUT_FILENO, "\n*** Termination ***\n", 21);
+    cout << "*** Process Termination ***" << endl;
 
     //Code to send kill signal to all children in the process table
     for (auto& i : processTable)
         if (i.occupied)
-            kill(i.pid, SIGTERM);
+            kill(i.pid, sig);
 
     //Code to free up shared memory
-    shmdt(Clock);
-    Clock = nullptr;
+    shmdt(CLOCK);
+    CLOCK = nullptr;
     shmctl(shm_id, IPC_RMID, nullptr);
 
     exit(1);
