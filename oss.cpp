@@ -153,15 +153,15 @@ int main(int argc, char* argv[]) {
 
 
         //Output process table every half second of simulated time
-        if (currentTime >= printProcessTable) {
-            cout << "OSS PID: " << getpid() << "\t" << endl;
-            printf("SysClockSecs: %d\t", *sec);
-            printf("SysClockNano: %03d,%03d,%03d\n", *nano / 1000000, *nano / 1000 % 1000, *nano % 1000);
-            printPCB();
-
-            //Update next time interval
-            printProcessTable = currentTime + 0.5;
-        }
+        // if (currentTime >= printProcessTable) {
+        //     cout << "OSS PID: " << getpid() << "\t" << endl;
+        //     printf("SysClockSecs: %d\t", *sec);
+        //     printf("SysClockNano: %03d,%03d,%03d\n", *nano / 1000000, *nano / 1000 % 1000, *nano % 1000);
+        //     printPCB();
+        //
+        //     //Update next time interval
+        //     printProcessTable = currentTime + 0.5;
+        // }
 
 
         bool flag = checkIfUserHasTerminated(count);

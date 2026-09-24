@@ -12,7 +12,8 @@ using namespace std;
 
 
 int* attachSharedMemory();
-void displayClock(int, int, int, int);
+static char buffer[256];
+int len;
 
 
 int main (int argc, char* argv[]) {
@@ -24,7 +25,7 @@ int main (int argc, char* argv[]) {
         exit(1);
     }
 
-
+    //Parse the arguments passed to the user
     int seconds = stoi(argv[1]);
     int nanoseconds = stoi(argv[2]);
 
@@ -32,8 +33,11 @@ int main (int argc, char* argv[]) {
     /*
      *  Print starting parameters
      */
-    cout << "User started... \tPID: " << getpid() << "\tPPID: " << getppid() << endl <<
-        "Called with Interval:\t" << seconds << " seconds\t" << nanoseconds << " nanoseconds" << endl << endl;
+    len = snprintf(buffer,sizeof(buffer),
+        "User started...\tPID: %d\tPPID: %d\n"
+        "Called with Interval:\t%d seconds\t%d nanoseconds\n\n",
+        getpid(), getppid(), seconds, nanoseconds);
+    write(STDOUT_FILENO, buffer, len);
 
 
     /*
@@ -53,9 +57,14 @@ int main (int argc, char* argv[]) {
         terminationNano = 0;
         terminationSecs++;
     }
-    cout << "User... \tPID: " << getpid() << "\tPPID: " << getppid() << endl;
-    displayClock(*sec, *nano, terminationSecs, terminationNano);
-    cout << "--Just Starting" << endl << endl;
+    len = snprintf(buffer,sizeof(buffer),
+        "User...\tPID: %d\tPPID: %d\n"
+        "SysClockSecs: %d\t SysClockNano: %03d,%03d,%03d\n"
+        "TermTimeSecs: %d\t TermTimeNano: %03d,%03d,%03d\n"
+        "--Just Starting\n\n",
+        getpid(), getppid(), *sec, *nano / 1000000, *nano / 1000 % 1000, *nano % 1000,
+        terminationSecs, terminationNano / 1000000, terminationNano / 1000 % 1000, terminationNano % 1000);
+    write(STDOUT_FILENO, buffer, len);
 
 
     /*
@@ -68,34 +77,35 @@ int main (int argc, char* argv[]) {
             elapsedSeconds++;
         }
 
-        cout << "User... \tPID: " << getpid() << "\tPPID: " << getppid() << endl;
-        displayClock(*sec, *nano, terminationSecs, terminationNano);
-        cout << "--" << elapsedSeconds << " seconds have passed since starting" << endl << endl;
+        len = snprintf(buffer,sizeof(buffer),
+        "User...\tPID: %d\tPPID: %d\n"
+        "SysClockSecs: %d\t SysClockNano: %03d,%03d,%03d\n"
+        "TermTimeSecs: %d\t TermTimeNano: %03d,%03d,%03d\n"
+        "--%d seconds have passed since starting\n\n",
+        getpid(), getppid(), *sec, *nano / 1000000, *nano / 1000 % 1000, *nano % 1000,
+        terminationSecs, terminationNano / 1000000, terminationNano / 1000 % 1000, terminationNano % 1000, elapsedSeconds);
+        write(STDOUT_FILENO, buffer, len);
     } while (terminationSecs >= *sec);
 
 
     /*
      *  Print out the last message after the allotted time has elapsed
      */
-    cout << "User... \tPID: " << getpid() << "\tPPID: " << getppid() << endl;
-    displayClock(*sec, *nano, terminationSecs, terminationNano);
-    cout << "--Terminating" << endl << endl;
+    len = snprintf(buffer,sizeof(buffer),
+        "User...\tPID: %d\tPPID: %d\n"
+        "SysClockSecs: %d\t SysClockNano: %03d,%03d,%03d\n"
+        "TermTimeSecs: %d\t TermTimeNano: %03d,%03d,%03d\n"
+        "--Terminating\n\n",
+        getpid(), getppid(), *sec, *nano / 1000000, *nano / 1000 % 1000, *nano % 1000,
+        terminationSecs, terminationNano / 1000000, terminationNano / 1000 % 1000, terminationNano % 1000);
+    write(STDOUT_FILENO, buffer, len);
 
 
-    //End of the user process
+    /*
+     *  End of user process
+     */
     shmdt(clock);
     return 0;
-}
-
-
-/*
- *  Function to display clock information
- */
-void displayClock(int sec, int nano, int terms, int termn) {
-    printf ("SysClockSecs: %d\t", sec);
-    printf("SysClockNano: %03d,%03d,%03d\n", nano / 1000000, nano / 1000 % 1000, nano % 1000);
-    printf ("TermTimeSecs: %d\t", terms);
-    printf("TermTimeNano: %03d,%03d,%03d\n", termn / 1000000, nano / 1000 % 1000, nano % 1000);
 }
 
 
