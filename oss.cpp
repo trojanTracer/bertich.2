@@ -31,7 +31,7 @@ struct PCB {
     int endingTimeNano;
 };
 
-PCB processTable[10];
+PCB processTable[20];
 int shm_id = -1;
 int len;
 static char buffer[2048];
@@ -193,8 +193,15 @@ int main(int argc, char* argv[]) {
 
 
     /*
-     *  Print the final summary
+     *  Check if process table is truly empty and print the final summary
      */
+    bool flag = false;
+    for (int i = 0; i < 20; i++)
+        if (processTable[i].occupied)
+            flag = true;
+    if (flag)
+        cout << "Process table is not empty" << endl;
+
     cout << "OSS PID: " << getpid() << " Terminating" << endl;
     cout << total << " user(s) were launched and terminated" << endl;
     cout << "User(s) ran for a combined total time of " << endl;
@@ -217,7 +224,7 @@ void printPCB() {
     len += snprintf(buffer + len, sizeof(buffer) - len,
                     "----Process Table----\n"
                     "Entry\tOccupied\tPID\tStartS\tStartN\t\tEndingTimeS\tEndingTimeN\n");
-    for (int i = 0; i < 10; i++) {
+    for (int i = 0; i < 20; i++) {
         if (processTable[i].occupied) {
             len += snprintf(buffer + len, sizeof(buffer) - len,
                             "%d\t%d\t\t%d\t%d\t%.9d\t%d\t\t%d\n",
@@ -245,8 +252,8 @@ void fillPCB(pid_t ID, int startS, int startN, int endS, int endN) {
     processTable[index].pid = ID;
     processTable[index].startSeconds = startS;
     processTable[index].startNano = startN;
-    processTable[index].endingTimeSecond = endS;
-    processTable[index].endingTimeNano = endN;
+    processTable[index].endingTimeSecond = endS + startS;
+    processTable[index].endingTimeNano = endN + startN;
 }
 
 
@@ -300,8 +307,9 @@ double incrementClock(int& seconds, int& nanoseconds) {
     //Change incrementation value here!!
     nanoseconds += 10000000;
 
-    if (nanoseconds >= 1000000000) {
-        nanoseconds -= 1000000000;
+    //Normalize clock when nanoseconds reaches/exceeds 1,000,000,000
+    if (nanoseconds >= 1e9) {
+        nanoseconds -= 1e9;
         seconds++;
     }
 
@@ -323,6 +331,11 @@ void checkIfUserHasTerminated(int& count) {
 
         //Update the process table for the found PID entry
         processTable[index].occupied = false;
+        processTable[index].pid = 0;
+        processTable[index].startSeconds = 0;
+        processTable[index].startNano = 0;
+        processTable[index].endingTimeSecond = 0;
+        processTable[index].endingTimeNano = 0;
 
         count--;
     }
@@ -334,13 +347,16 @@ void checkIfUserHasTerminated(int& count) {
  */
 void launchUser(double lifeTime, int seconds, int nanoseconds) {
     int endNano = 5000000;
+    int lifeSeconds = static_cast<int>(lifeTime);
+    int lifeNanoseconds = static_cast<int>((lifeTime - lifeSeconds) * 1e9);
 
     //Fork the oss process into a new user process
+    incrementClock(seconds, nanoseconds);
     pid_t userpid = fork();
     if (userpid == 0) {
         const string arg0 = "./user";
-        const string arg1 = to_string(lifeTime);
-        const string arg2 = to_string(endNano);
+        const string arg1 = to_string(lifeSeconds);
+        const string arg2 = to_string(lifeNanoseconds);
         execlp(arg0.c_str(), arg0.c_str(), arg1.c_str(), arg2.c_str(), (char*)0);
 
         cout << stderr << "\tExec failed, terminating..." << endl;
@@ -354,7 +370,7 @@ void launchUser(double lifeTime, int seconds, int nanoseconds) {
  *  Function to kill all user processes in the process table and free up shared memory
  */
 void handler(int sig) {
-    write(STDOUT_FILENO, "\n*** ALARM FIRED ***\n", 21);
+    write(STDOUT_FILENO, "\n*** Termination ***\n", 21);
 
     //Code to send kill signal to all children in the process table
     for (auto& i : processTable)

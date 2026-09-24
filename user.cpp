@@ -17,8 +17,6 @@ int len;
 
 
 int main(int argc, char* argv[]) {
-    int elapsedSeconds = 0;
-
     //Immediately return if not called with 3 arguments
     if (argc != 3) {
         cout << "User process must be called using 3 arguments" << endl;
@@ -53,10 +51,11 @@ int main(int argc, char* argv[]) {
      */
     int terminationSecs = *sec + seconds;
     int terminationNano = *nano + nanoseconds;
-    if (terminationNano >= 1000000000) {
-        terminationNano = 0;
+    if (terminationNano >= 1e9) {
+        terminationNano -= 1e9;
         terminationSecs++;
     }
+    double terminationTime = terminationSecs + terminationNano / 1e9;
     len = snprintf(buffer, sizeof(buffer),
                    "User...\tPID: %d\tPPID: %d\n"
                    "SysClockSecs: %d\t SysClockNano: %03d,%03d,%03d\n"
@@ -70,24 +69,26 @@ int main(int argc, char* argv[]) {
     /*
      *  Loop to check if termination time has elapsed on system clock
      */
-    int previousTic = *sec;
-    do {
-        if (*sec > previousTic) {
-            previousTic = *sec;
-            elapsedSeconds++;
-        }
+    int elapsedSeconds = 0, previousSecond = *sec;
+    double currentTime = *sec + *nano / 1e9;
 
-        len = snprintf(buffer, sizeof(buffer),
-                       "User...\tPID: %d\tPPID: %d\n"
-                       "SysClockSecs: %d\t SysClockNano: %03d,%03d,%03d\n"
-                       "TermTimeSecs: %d\t TermTimeNano: %03d,%03d,%03d\n"
-                       "--%d second(s) have passed since starting\n\n",
-                       getpid(), getppid(), *sec, *nano / 1000000, *nano / 1000 % 1000, *nano % 1000,
-                       terminationSecs, terminationNano / 1000000, terminationNano / 1000 % 1000,
-                       terminationNano % 1000, elapsedSeconds);
-        write(STDOUT_FILENO, buffer, len);
+     while (currentTime < terminationTime) {
+         currentTime = *sec + *nano / 1e9;
+        if (*sec > previousSecond) {
+            previousSecond = *sec;
+            elapsedSeconds++;
+
+            len = snprintf(buffer, sizeof(buffer),
+                           "User...\tPID: %d\tPPID: %d\n"
+                           "SysClockSecs: %d\t SysClockNano: %03d,%03d,%03d\n"
+                           "TermTimeSecs: %d\t TermTimeNano: %03d,%03d,%03d\n"
+                           "--%d second(s) have passed since starting\n\n",
+                           getpid(), getppid(), *sec, *nano / 1000000, *nano / 1000 % 1000, *nano % 1000,
+                           terminationSecs, terminationNano / 1000000, terminationNano / 1000 % 1000,
+                           terminationNano % 1000, elapsedSeconds);
+            write(STDOUT_FILENO, buffer, len);
+        }
     }
-    while (terminationSecs >= *sec);
 
 
     /*
@@ -118,18 +119,18 @@ int* attachSharedMemory() {
     const int BUFF_SZ = sizeof(int) * 2;
 
     int shm_key = ftok("oss.cpp", 0);
-    if (shm_key <= 0) {
+    if (shm_key == -1) {
         cout << "Child:... Error in ftok" << endl;
         exit(1);
     }
 
     int shm_id = shmget(shm_key, BUFF_SZ, 0700);
-    if (shm_id <= 0) {
+    if (shm_id == -1) {
         cout << "Child:... Error in shmget" << endl;
         exit(1);
     }
 
-    int* clock = (int*)shmat(shm_id, 0, 0);
+    int* clock = (int*)shmat(shm_id, nullptr, 0);
     if (clock == nullptr) {
         cout << "Child:... Error in shmat" << endl;
         exit(1);
