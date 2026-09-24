@@ -16,7 +16,7 @@ static char buffer[256];
 int len;
 
 
-int main (int argc, char* argv[]) {
+int main(int argc, char* argv[]) {
     int elapsedSeconds = 0;
 
     //Immediately return if not called with 3 arguments
@@ -33,19 +33,19 @@ int main (int argc, char* argv[]) {
     /*
      *  Print starting parameters
      */
-    len = snprintf(buffer,sizeof(buffer),
-        "User started...\tPID: %d\tPPID: %d\n"
-        "Called with Interval:\t%d seconds\t%d nanoseconds\n\n",
-        getpid(), getppid(), seconds, nanoseconds);
+    len = snprintf(buffer, sizeof(buffer),
+                   "User started...\tPID: %d\tPPID: %d\n"
+                   "Called with Interval:\t%d seconds\t%d nanoseconds\n\n",
+                   getpid(), getppid(), seconds, nanoseconds);
     write(STDOUT_FILENO, buffer, len);
 
 
     /*
      *  Attach to shared memory segment
      */
-    int *clock = attachSharedMemory();
-    int *sec = &clock[0];
-    int *nano = &clock[1];
+    int* clock = attachSharedMemory();
+    int* sec = &clock[0];
+    int* nano = &clock[1];
 
 
     /*
@@ -57,13 +57,13 @@ int main (int argc, char* argv[]) {
         terminationNano = 0;
         terminationSecs++;
     }
-    len = snprintf(buffer,sizeof(buffer),
-        "User...\tPID: %d\tPPID: %d\n"
-        "SysClockSecs: %d\t SysClockNano: %03d,%03d,%03d\n"
-        "TermTimeSecs: %d\t TermTimeNano: %03d,%03d,%03d\n"
-        "--Just Starting\n\n",
-        getpid(), getppid(), *sec, *nano / 1000000, *nano / 1000 % 1000, *nano % 1000,
-        terminationSecs, terminationNano / 1000000, terminationNano / 1000 % 1000, terminationNano % 1000);
+    len = snprintf(buffer, sizeof(buffer),
+                   "User...\tPID: %d\tPPID: %d\n"
+                   "SysClockSecs: %d\t SysClockNano: %03d,%03d,%03d\n"
+                   "TermTimeSecs: %d\t TermTimeNano: %03d,%03d,%03d\n"
+                   "--Just Starting\n\n",
+                   getpid(), getppid(), *sec, *nano / 1000000, *nano / 1000 % 1000, *nano % 1000,
+                   terminationSecs, terminationNano / 1000000, terminationNano / 1000 % 1000, terminationNano % 1000);
     write(STDOUT_FILENO, buffer, len);
 
 
@@ -77,27 +77,29 @@ int main (int argc, char* argv[]) {
             elapsedSeconds++;
         }
 
-        len = snprintf(buffer,sizeof(buffer),
-        "User...\tPID: %d\tPPID: %d\n"
-        "SysClockSecs: %d\t SysClockNano: %03d,%03d,%03d\n"
-        "TermTimeSecs: %d\t TermTimeNano: %03d,%03d,%03d\n"
-        "--%d seconds have passed since starting\n\n",
-        getpid(), getppid(), *sec, *nano / 1000000, *nano / 1000 % 1000, *nano % 1000,
-        terminationSecs, terminationNano / 1000000, terminationNano / 1000 % 1000, terminationNano % 1000, elapsedSeconds);
+        len = snprintf(buffer, sizeof(buffer),
+                       "User...\tPID: %d\tPPID: %d\n"
+                       "SysClockSecs: %d\t SysClockNano: %03d,%03d,%03d\n"
+                       "TermTimeSecs: %d\t TermTimeNano: %03d,%03d,%03d\n"
+                       "--%d second(s) have passed since starting\n\n",
+                       getpid(), getppid(), *sec, *nano / 1000000, *nano / 1000 % 1000, *nano % 1000,
+                       terminationSecs, terminationNano / 1000000, terminationNano / 1000 % 1000,
+                       terminationNano % 1000, elapsedSeconds);
         write(STDOUT_FILENO, buffer, len);
-    } while (terminationSecs >= *sec);
+    }
+    while (terminationSecs >= *sec);
 
 
     /*
      *  Print out the last message after the allotted time has elapsed
      */
-    len = snprintf(buffer,sizeof(buffer),
-        "User...\tPID: %d\tPPID: %d\n"
-        "SysClockSecs: %d\t SysClockNano: %03d,%03d,%03d\n"
-        "TermTimeSecs: %d\t TermTimeNano: %03d,%03d,%03d\n"
-        "--Terminating\n\n",
-        getpid(), getppid(), *sec, *nano / 1000000, *nano / 1000 % 1000, *nano % 1000,
-        terminationSecs, terminationNano / 1000000, terminationNano / 1000 % 1000, terminationNano % 1000);
+    len = snprintf(buffer, sizeof(buffer),
+                   "User...\tPID: %d\tPPID: %d\n"
+                   "SysClockSecs: %d\t SysClockNano: %03d,%03d,%03d\n"
+                   "TermTimeSecs: %d\t TermTimeNano: %03d,%03d,%03d\n"
+                   "--Terminating\n\n",
+                   getpid(), getppid(), *sec, *nano / 1000000, *nano / 1000 % 1000, *nano % 1000,
+                   terminationSecs, terminationNano / 1000000, terminationNano / 1000 % 1000, terminationNano % 1000);
     write(STDOUT_FILENO, buffer, len);
 
 
@@ -127,7 +129,7 @@ int* attachSharedMemory() {
         exit(1);
     }
 
-    int *clock = (int *)shmat(shm_id, 0, 0);
+    int* clock = (int*)shmat(shm_id, 0, 0);
     if (clock == nullptr) {
         cout << "Child:... Error in shmat" << endl;
         exit(1);
