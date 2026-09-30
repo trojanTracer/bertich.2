@@ -113,7 +113,7 @@ int main(int argc, char* argv[]) {
         simul = 1;
     }
     if (lifeTime < 1 || lifeTime > 20) {
-        //Each child must run for at least 1 second. No child can run for more than 20 seconds.
+        //Each user must run for at least 1 second. No user can run for more than 20 seconds.
         lifeTime = 3;
     }
     if (iter <= 0 || iter > 10) {
@@ -173,7 +173,7 @@ int main(int argc, char* argv[]) {
 
 
     /*
-     *  Continue to loop until until theres no more users to launch and all children have expired
+     *  Continue to loop until until theres no more users to launch and all users have expired
      */
     //Calculate next time to print process table
     double printProcessTable = currentTime + 0.5;
@@ -195,6 +195,8 @@ int main(int argc, char* argv[]) {
         }
 
         checkIfUserHasTerminated(count);
+
+        //Launch a new user abiding by the rules
         if (count < simul && total < proc && currentTime >= nextLaunchTime) {
             launchUser(lifeTime, *sec, *nano);
 
@@ -237,12 +239,12 @@ int main(int argc, char* argv[]) {
  */
 void printPCB() {
     len += snprintf(buffer + len, sizeof(buffer) - len,
-                "-----Process Table-----\n%-8s %-10s %-8s %-8s %-12s %-14s %-12s\n",
-                "Entry", "Occupied", "PID", "StartS", "StartN","EndingTimeS", "EndingTimeN");
+                "-----Process Table-----\n%-8s %-10s %-8s %-12s  %-12s   %-18s   %-12s\n",
+                "Entry", "Occupied", "PID", "StartS(est.)", "StartN(est.)","EndingTimeS(est.)", "EndingTimeN(est.)");
     for (int i = 0; i < 20; i++) {
         if (processTable[i].occupied) {
             len += snprintf(buffer + len, sizeof(buffer) - len,
-                "%-8d %-10d %-8d %-8d %09d    %-14d %09d\n",
+                "%-8d %-10d %-8d %-12d  %-12d   %-18d   %-12d\n",
                 i, processTable[i].occupied, processTable[i].pid, processTable[i].startSeconds,
                 processTable[i].startNano, processTable[i].endingTimeSecond, processTable[i].endingTimeNano);
         }
@@ -278,7 +280,7 @@ void fillPCB(pid_t ID, int startS, int startN, int endS, int endN) {
 
 
 /*
- *  Prints a helpful reminder of how to run this program
+ *  Function that prints a helpful reminder of how to run this program
  */
 void help() {
     cout << "The acceptable options and arguments are: " << endl;
@@ -286,7 +288,7 @@ void help() {
     cout << "-n ##\t    -> Specify the total number of processes to launch" << endl;
     cout << "-s ##\t    -> Specify the number of processes that can be running simultaneously" << endl;
     cout << "-t ##.##    -> Specify how long (in seconds) each user process run for" << endl;
-    cout << "-i ##.##    -> Specify the minimum interval between child launches" << endl;
+    cout << "-i ##.##    -> Specify the minimum interval between user launches" << endl;
     cout << "EXAMPLE USE CASE: \t ./oss -n 5 -s 2 -t 2.5 -i 0.4" << endl;
 }
 
@@ -378,11 +380,13 @@ void launchUser(double lifeTime, int seconds, int nanoseconds) {
         const string arg2 = to_string(lifeNanoseconds);
 
         execlp(arg0.c_str(), arg0.c_str(), arg1.c_str(), arg2.c_str(), (char*)0);
-
+    } else if (userpid > 0) {
+        //Attempt to get the parent to yield the cpu
+        sched_yield();
+    } else {
         cout << stderr << "\tExec failed, terminating..." << endl;
         exit(1);
-    } else
-        sched_yield();
+    }
 
     fillPCB(userpid, seconds, nanoseconds, lifeSeconds, lifeNanoseconds);
 }
@@ -394,12 +398,12 @@ void launchUser(double lifeTime, int seconds, int nanoseconds) {
 void handler(int sig) {
     cout << "*** Process Termination ***" << endl;
 
-    //Code to send kill signal to all children in the process table
+    //Send kill signal to all users in the process table
     for (auto& i : processTable)
         if (i.occupied)
             kill(i.pid, sig);
 
-    //Code to free up shared memory
+    //Free up the shared memory
     shmdt(CLOCK);
     CLOCK = nullptr;
     shmctl(shm_id, IPC_RMID, nullptr);

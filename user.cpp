@@ -18,6 +18,11 @@ using namespace std;
  *  Function Prototypes
  */
 int* attachSharedMemory();
+
+
+/*
+ * Global variables
+ */
 static char buffer[512];
 int len;
 
