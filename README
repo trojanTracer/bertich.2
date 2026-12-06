@@ -53,3 +53,9 @@ Prompts and Summary:
     everything was still running because my computer's fans spun up. That was only the second time I have ever heard
     them running so I knew there was an issue. I asked ChatGPT to help me get a handle on the handler function. The
     actual function itself wasn't the hard part just figuring out the clock situation was confusing.
+
+
+Project Purpose:
+The purpose of this project is to expand upon fundamental process management concepts by implementing a simulated system clock and a process table consisting of Process Control Blocks (PCBs). The project utilizes shared memory as a mechanism for interprocess communication (IPC), allowing child processes to access a centralized clock and manage their execution lifetimes independently of real system time.
+
+Additionally, the project demonstrates non-blocking process monitoring using `waitpid()`, configurable process launch intervals, concurrent execution limits, and process table management. Signal handling is incorporated to facilitate graceful termination, child process cleanup, and shared memory deallocation. These mechanisms establish the infrastructure necessary for more advanced operating system simulations.
